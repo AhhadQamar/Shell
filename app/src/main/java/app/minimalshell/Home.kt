@@ -81,7 +81,9 @@ fun Home(
     // a short staggered entrance every time Home comes back on screen
     val scope = rememberCoroutineScope()
     val entrance = remember { Entrance(scope) }
+    var isDefault by remember { mutableStateOf(isDefaultHome(ctx)) }
     LifecycleResumeEffect(Unit) {
+        isDefault = isDefaultHome(ctx) // re-check on return from the system dialog
         entrance.play()
         onPauseOrDispose { entrance.cancel() }
     }
@@ -178,6 +180,17 @@ fun Home(
                 style = ink(11.sp, Dim, mono = true, tracking = 1.sp),
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp).entrance(entrance, 260),
             )
+
+            // until Shell is the home app, the Home button won't bring the user here
+            if (!isDefault) {
+                Text(
+                    "tap to make shell your home app",
+                    style = ink(12.sp, accent, mono = true),
+                    modifier = Modifier
+                        .padding(top = 16.dp, start = 4.dp, end = 120.dp)
+                        .pressable(onClick = { requestDefaultHome(ctx) }),
+                )
+            }
 
             // only suggest pinning once we know there really are no pins, not while apps are still loading
             if (appsLoaded && state.pinned.isEmpty()) {

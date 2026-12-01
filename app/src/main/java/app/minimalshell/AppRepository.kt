@@ -36,7 +36,7 @@ class AppRepository(private val app: Context) {
         val metrics = app.resources.displayMetrics
         val px = (DRAWER_ICON_DP * metrics.density)
             .roundToInt()
-            .coerceIn(48, 96)
+            .coerceIn(48, 128)
 
         val collator = Collator.getInstance().apply {
             strength = Collator.PRIMARY
@@ -101,12 +101,8 @@ class AppRepository(private val app: Context) {
     }
 
     private fun hasShortcutHostPermission(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            runCatching {
-                LauncherApps::class.java
-                    .getMethod("hasShortcutHostPermission")
-                    .invoke(launcherApps) as Boolean
-            }.getOrElse { false }
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 &&
+            runCatching { launcherApps.hasShortcutHostPermission() }.getOrElse { false }
 
     fun startShortcut(shortcut: AppShortcut): Boolean {
         // Launcher shortcuts were introduced in Android 7.1/API 25.

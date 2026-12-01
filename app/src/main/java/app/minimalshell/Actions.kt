@@ -1,6 +1,9 @@
 package app.minimalshell
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.role.RoleManager
+import android.os.Build
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -147,6 +150,29 @@ fun isDefaultHome(ctx: Context): Boolean {
     )
 
     return info?.activityInfo?.packageName == ctx.packageName
+}
+
+/**
+ * Asks Android to make Shell the home app. On Android 10+ this shows the system's one-tap role dialog;
+ * on older versions (or if the dialog isn't available) it opens the default-home settings screen.
+ */
+fun requestDefaultHome(ctx: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val rm = ctx.getSystemService(RoleManager::class.java)
+        val activity = ctx as? Activity
+        if (rm != null && activity != null &&
+            rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)
+        ) {
+            try {
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 0)
+                return
+            } catch (_: Exception) {
+                // fall through to the settings screen
+            }
+        }
+    }
+    openDefaultHomeSettings(ctx)
 }
 
 /** The system screen where the default home app is chosen. */

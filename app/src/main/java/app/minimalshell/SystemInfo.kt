@@ -36,7 +36,8 @@ private val FallbackAccent = Peach
 
 /** Picks the most vivid of the wallpaper's primary/secondary/tertiary colors (saturation + brightness score). */
 fun pickAccent(ctx: Context): Color {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return FallbackAccent
+    // WallpaperColors were added in Android 8.1 (API 27); calling them on 8.0 crashes
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return FallbackAccent
 
     val wc = WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
         ?: return FallbackAccent
@@ -57,7 +58,7 @@ fun rememberAccent(): State<Color> {
     val ctx = LocalContext.current
     val state = remember { mutableStateOf(pickAccent(ctx)) }
     DisposableEffect(Unit) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
             onDispose { }
         } else {
             val wm = WallpaperManager.getInstance(ctx)
