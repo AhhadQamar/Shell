@@ -115,7 +115,7 @@ class AppRepository(private val app: Context) {
                 shortcut.pkg,
                 shortcut.id,
                 null,
-                null,
+                launchAnimation(app),
                 me
             )
             true

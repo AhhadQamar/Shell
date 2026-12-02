@@ -2,6 +2,8 @@ package app.minimalshell
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityOptions
+import android.os.Bundle
 import android.app.role.RoleManager
 import android.os.Build
 import android.content.ClipData
@@ -25,15 +27,22 @@ private fun newTask(i: Intent): Intent =
 private fun safeStart(
     ctx: Context,
     intent: Intent,
-    failMessage: String = "Couldn't open that"
+    failMessage: String = "Couldn't open that",
+    animate: Boolean = false,
 ): Boolean =
     try {
-        ctx.startActivity(newTask(intent))
+        ctx.startActivity(newTask(intent), if (animate) launchAnimation(ctx) else null)
         true
     } catch (_: Exception) {
         Toast.makeText(ctx, failMessage, Toast.LENGTH_SHORT).show()
         false
     }
+
+/** Shell's own open transition for apps: Home drifts out and the app settles in, instead of the system's plain slide. */
+fun launchAnimation(ctx: Context): Bundle? =
+    runCatching {
+        ActivityOptions.makeCustomAnimation(ctx, R.anim.shell_launch_enter, R.anim.shell_launch_exit).toBundle()
+    }.getOrNull()
 
 fun launchApp(ctx: Context, app: AppEntry): Boolean =
     safeStart(
@@ -42,7 +51,8 @@ fun launchApp(ctx: Context, app: AppEntry): Boolean =
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(app.component)
             .addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
-        "Couldn't open ${app.label}"
+        "Couldn't open ${app.label}",
+        animate = true,
     )
 
 fun openAppInfo(ctx: Context, pkg: String) {

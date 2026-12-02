@@ -61,7 +61,7 @@ const val ACCENT_MOOD = 1
 // Sand is the foreground (text, lines) and Sea the surface everything sits on; the names are historical.
 val Sand: Color get() = ShellMood.palette.ink
 val Sea: Color get() = ShellMood.palette.bg
-val Dim: Color get() = Sand.copy(alpha = 0.7f)
+val Dim: Color get() = Sand.copy(alpha = 0.78f)
 val Hair: Color get() = Sand.copy(alpha = 0.18f)
 val Mono = FontFamily.Monospace
 /** The system serif: the clock and the drawer's section letters use it, everything else stays sans. */
