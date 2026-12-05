@@ -1,5 +1,9 @@
 package app.minimalshell
 
+import kotlin.math.hypot
+import kotlin.math.abs
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -224,6 +228,9 @@ fun ShellDock(
         val h = maxHeight
         val bottomInset = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         val radius = GROWTH_STEP * 3
+        val density = LocalDensity.current
+        val reachPx = with(density) { hypot(w.toPx(), h.toPx()) } // how far the wave travels in all
+        val arcPx = with(density) { radius.toPx() }
         // start high enough to stay clear of the navigation bar; neighbours sit one tile plus a little apart
         val start = asin(((bottomInset + 42.dp) / radius).coerceIn(0f, 0.9f).toDouble())
        val step = 2.0 * asin(((SHELL_TILE + 8.dp) / (radius * 2f)).toDouble())
@@ -246,7 +253,14 @@ fun ShellDock(
                 Box(
                     Modifier
                         .offset(x = cx(i) - SHELL_TILE / 2, y = cy(i) - SHELL_TILE / 2)
-                        .entrance(entrance, 240 + 70 * i),
+                        .entrance(entrance, 240 + 70 * i)
+                        .graphicsLayer {
+                            // a small swell as the wave crosses the arc the apps sit on; 1.0 whenever it is resting
+                            val d = abs(entrance.ping.value * reachPx - arcPx)
+                            val s = 1f + 0.10f * (1f - d / 40.dp.toPx()).coerceAtLeast(0f)
+                            scaleX = s
+                            scaleY = s
+                        },
                 ) { pin(i) }
             }
         }

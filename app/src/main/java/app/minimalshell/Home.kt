@@ -1,5 +1,9 @@
 package app.minimalshell
 
+import kotlin.math.hypot
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -86,12 +90,13 @@ fun Home(
     val scope = rememberCoroutineScope()
     val entrance = remember { Entrance(scope) }
     var isDefault by remember { mutableStateOf(isDefaultHome(ctx)) }
+    val alive = rememberAliveMotion(state.livingMotion)
     val leftAt = remember { longArrayOf(0L) } // when Home last went off screen; 0 = first start
-    LifecycleResumeEffect(Unit) {
+    LifecycleResumeEffect(alive) {
         isDefault = isDefaultHome(ctx) // re-check on return from the system dialog
         // back within moments: a quick entrance, so switching between apps never feels slow
         val quick = leftAt[0] != 0L && SystemClock.elapsedRealtime() - leftAt[0] < QUICK_RETURN_MS
-        entrance.play(quick)
+        entrance.play(quick, alive)
         onPauseOrDispose {
             leftAt[0] = SystemClock.elapsedRealtime()
             entrance.cancel()
@@ -139,6 +144,19 @@ fun Home(
                 .fillMaxHeight(0.38f)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Sea.copy(0.6f))))
         )
+
+        // the wave: every so often a ring of light sweeps out from the corner along the growth lines.
+        // It is read while drawing, so it never recomposes anything, and it draws nothing while it rests.
+        Canvas(Modifier.fillMaxSize()) {
+            val p = entrance.ping.value
+            if (p < 1f) {
+                val fade = (1f - p) * (1f - p)
+                val r = p * hypot(size.width, size.height)
+                val corner = Offset(size.width, size.height)
+                drawCircle(accent.copy(alpha = 0.10f * fade), r, corner, style = Stroke(16.dp.toPx()))
+                drawCircle(accent.copy(alpha = 0.55f * fade), r, corner, style = Stroke(1.5.dp.toPx()))
+            }
+        }
 
         // the pinned apps: on a growth line fanning up from the bottom-right corner, where the thumb rests
         ShellDock(keys = dock.map { it.key }, slots = MAX_PINNED, entrance = entrance) { i ->

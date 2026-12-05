@@ -373,6 +373,8 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
                                 }
                             },
                         ) { i ->
+                            // follow-through: rows lower in the list trail the rising page slightly, then settle
+                            Box(Modifier.graphicsLayer { translationY = (1f - drawer.progress) * minOf(i, 9) * 9.dp.toPx() }) {
                             when (val item = model.items[i]) {
                                 is Item.Calc -> CalcRow(item.result, accent) { copy(item.result) }
                                 is Item.Frequent -> FrequentRow(item.apps, state) { open(it) }
@@ -384,6 +386,7 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
                                 is Item.Web -> WebRow(item.query, engine.name, accent) { searchWeb(item.query) }
                                 is Item.Setting -> SettingRow(item.entry, accent) { openSetting(item.entry) }
                                 is Item.BangSearch -> BangRow(item.bang, item.query, accent) { runBang(item) }
+                            }
                             }
                         }
                     }

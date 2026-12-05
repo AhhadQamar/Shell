@@ -67,6 +67,8 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var drawerIcons by mutableStateOf(false)
         private set
+    var livingMotion by mutableStateOf(true)
+        private set
     var drawerPage by mutableStateOf(false)
         private set
 
@@ -183,6 +185,11 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
         persist(on) { saveDrawerPage(it) }
     }
 
+    fun updateLivingMotion(on: Boolean) {
+        livingMotion = on
+        persist(on) { saveLivingMotion(it) }
+    }
+
     fun updateDrawerIcons(on: Boolean) {
         drawerIcons = on
         persist(on) { saveDrawerIcons(it) }
@@ -217,6 +224,7 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
         shellBackdrop = s.shellBackdrop
         drawerIcons = s.drawerIcons
         drawerPage = s.drawerPage
+        livingMotion = s.livingMotion
     }
 
     private fun applyApps(list: List<AppEntry>) {

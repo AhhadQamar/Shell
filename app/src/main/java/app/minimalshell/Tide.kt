@@ -1,5 +1,23 @@
 package app.minimalshell
 
+import android.os.PowerManager
+import android.content.Context
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -54,6 +72,11 @@ private const val ENTRANCE_MS = 1000
 /** The same choreography, played faster when you only stepped out for a moment. */
 private const val QUICK_ENTRANCE_MS = 450
 
+// The wave: a ring of light sweeping out from the bottom-right corner along the growth lines, then a long rest.
+private const val PING_FIRST_MS = 350L
+private const val PING_MS = 2600
+private const val PING_GAP_MS = 13_000L
+
 /**
  * One short staggered entrance for the whole Home screen. A single animation drives every element; each element
  * picks its own slice of it with [phase], so adding an element costs nothing extra.
@@ -63,10 +86,15 @@ class Entrance(private val scope: CoroutineScope) {
     private val progress = Animatable(0f)
     private var job: Job? = null
 
+    /** The wave: 0 = just born at the corner, 1 = gone. It rests at 1, so nothing is drawn while it is idle. */
+    val ping = Animatable(1f)
+
     /** Plays the entrance from the start. Call it whenever Home becomes visible. */
-    fun play(quick: Boolean = false) {
+    fun play(quick: Boolean = false, alive: Boolean = false) {
         job?.cancel()
         job = scope.launch {
+            // a child of this job, so it stops with it the moment Home leaves the screen
+            if (alive) launch { pingLoop() }
             progress.snapTo(0f)
             progress.animateTo(1f, tween(if (quick) QUICK_ENTRANCE_MS else ENTRANCE_MS, easing = LinearEasing))
         }
@@ -74,6 +102,16 @@ class Entrance(private val scope: CoroutineScope) {
 
     fun cancel() {
         job?.cancel()
+        scope.launch { ping.snapTo(1f) } // never leave a half-drawn ring frozen on screen
+    }
+
+    private suspend fun pingLoop() {
+        delay(PING_FIRST_MS)
+        while (true) {
+            ping.snapTo(0f)
+            ping.animateTo(1f, tween(PING_MS, easing = LinearOutSlowInEasing))
+            delay(PING_GAP_MS)
+        }
     }
 
     /** Safety net: if [play] never ran, show everything instead of leaving the screen blank. */
@@ -94,6 +132,29 @@ fun Modifier.entrance(entrance: Entrance, delayMs: Int, rise: Dp = 14.dp): Modif
         translationY = (1f - p) * rise.toPx()
     }
 
+/**
+ * Whether ambient motion may run right now: the user left it on, battery saver is off, and the system's
+ * "remove animations" (animator duration scale 0) is not set. Re-checked each time Home comes back.
+ */
+@Composable
+fun rememberAliveMotion(enabled: Boolean): Boolean {
+    val ctx = LocalContext.current
+    var allowed by remember { mutableStateOf(motionAllowed(ctx)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = motionAllowed(ctx)
+        onPauseOrDispose { }
+    }
+    return enabled && allowed
+}
+
+private fun motionAllowed(ctx: Context): Boolean {
+    val saver = ctx.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+    val scale = android.provider.Settings.Global.getFloat(
+        ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+    )
+    return !saver && scale > 0f
+}
+
 // ---------- the clock ----------
 
 /**
@@ -109,7 +170,22 @@ fun StackedClock(time: String, accent: Color, modifier: Modifier = Modifier) {
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
     Column(modifier) {
-        Text(hours, style = style, maxLines = 1, softWrap = false)
-        Text(minutes, style = style.copy(color = accent), maxLines = 1, softWrap = false)
+        RollingText(hours, style)
+        RollingText(minutes, style.copy(color = accent))
     }
+}
+
+/** When the value changes, the old digits roll up and away while the new ones rise into place. */
+@Composable
+private fun RollingText(value: String, style: TextStyle) {
+    AnimatedContent(
+        targetState = value,
+        transitionSpec = {
+            (slideInVertically(tween(420, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(300)))
+                .togetherWith(slideOutVertically(tween(320, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(200)))
+                // no clipping: the big thin digits are taller than their line box
+                .using(SizeTransform(clip = false))
+        },
+        label = "digits",
+    ) { v -> Text(v, style = style, maxLines = 1, softWrap = false) }
 }

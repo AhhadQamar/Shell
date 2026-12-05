@@ -127,6 +127,9 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
                 }
                 Text(if (state.drawerPage) "one page \u203A" else "scroll \u203A", style = ink(13.sp, accent, mono = true))
             }
+            SettingToggle("living motion", "a slow wave of light across the shell now and then; paused in battery saver", state.livingMotion, accent) {
+                state.updateLivingMotion(it)
+            }
             SettingToggle("icons in the drawer", "off: just the names, lighter and calmer", state.drawerIcons, accent) {
                 state.updateDrawerIcons(it)
             }
