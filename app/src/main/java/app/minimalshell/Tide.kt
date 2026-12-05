@@ -51,6 +51,9 @@ import kotlinx.coroutines.launch
 
 private const val ENTRANCE_MS = 1000
 
+/** The same choreography, played faster when you only stepped out for a moment. */
+private const val QUICK_ENTRANCE_MS = 450
+
 /**
  * One short staggered entrance for the whole Home screen. A single animation drives every element; each element
  * picks its own slice of it with [phase], so adding an element costs nothing extra.
@@ -61,11 +64,11 @@ class Entrance(private val scope: CoroutineScope) {
     private var job: Job? = null
 
     /** Plays the entrance from the start. Call it whenever Home becomes visible. */
-    fun play() {
+    fun play(quick: Boolean = false) {
         job?.cancel()
         job = scope.launch {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(ENTRANCE_MS, easing = LinearEasing))
+            progress.animateTo(1f, tween(if (quick) QUICK_ENTRANCE_MS else ENTRANCE_MS, easing = LinearEasing))
         }
     }
 

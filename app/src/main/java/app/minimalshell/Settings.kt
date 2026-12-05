@@ -84,7 +84,7 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
 
             if (!isDefault) {
                 Row(
-                    Modifier.fillMaxWidth().clickable { openDefaultHomeSettings(ctx) }.padding(vertical = 14.dp),
+                    Modifier.fillMaxWidth().clickable { requestDefaultHome(ctx) }.padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {

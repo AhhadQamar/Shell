@@ -106,13 +106,23 @@ fun LauncherRoot(state: ShellViewModel, homeSignal: Int) {
             CompositionLocalProvider(LocalDrawerState provides drawer) {
                 Box(Modifier.fillMaxSize()) {
                     ShellBackdrop(solid = state.shellBackdrop)
-                    Home(
-                        apps, state, accent,
-                        tick = tick,
-                        appsLoaded = state.apps != null,
-                        drawer = drawer,
-                        onLongPress = { menuOpen = true },
-                    )
+                    // Home recedes as the drawer rises: a gentle lift and fade for depth. Translation and alpha
+                    // never change drag distances (a scale would), so the drawer keeps tracking the finger 1:1.
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val p = drawer.progress
+                            translationY = -size.height * 0.025f * p
+                            alpha = 1f - 0.4f * p
+                        }
+                    ) {
+                        Home(
+                            apps, state, accent,
+                            tick = tick,
+                            appsLoaded = state.apps != null,
+                            drawer = drawer,
+                            onLongPress = { menuOpen = true },
+                        )
+                    }
                     // soft dim behind the drawer, growing with it; no pointer handling, so it never blocks touches
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = drawer.progress * 0.4f }.background(Sea))
                     // always composed and parked just off-screen: opening never has to build it from scratch

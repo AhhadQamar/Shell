@@ -51,7 +51,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import android.os.SystemClock
 import kotlinx.coroutines.delay
+
+/** Coming back to Home within this long counts as "just stepped out" and gets the quick entrance. */
+private const val QUICK_RETURN_MS = 30_000L
 
 /** Space the long-press menu leaves for the dock so the two never overlap. */
 private val DOCK_CLEARANCE = 80.dp
@@ -82,10 +86,16 @@ fun Home(
     val scope = rememberCoroutineScope()
     val entrance = remember { Entrance(scope) }
     var isDefault by remember { mutableStateOf(isDefaultHome(ctx)) }
+    val leftAt = remember { longArrayOf(0L) } // when Home last went off screen; 0 = first start
     LifecycleResumeEffect(Unit) {
         isDefault = isDefaultHome(ctx) // re-check on return from the system dialog
-        entrance.play()
-        onPauseOrDispose { entrance.cancel() }
+        // back within moments: a quick entrance, so switching between apps never feels slow
+        val quick = leftAt[0] != 0L && SystemClock.elapsedRealtime() - leftAt[0] < QUICK_RETURN_MS
+        entrance.play(quick)
+        onPauseOrDispose {
+            leftAt[0] = SystemClock.elapsedRealtime()
+            entrance.cancel()
+        }
     }
     LaunchedEffect(Unit) {
         delay(2500)
