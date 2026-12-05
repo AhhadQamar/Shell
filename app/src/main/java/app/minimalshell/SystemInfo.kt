@@ -1,5 +1,7 @@
 package app.minimalshell
 
+import androidx.core.graphics.ColorUtils
+import android.app.WallpaperColors
 import android.app.AlarmManager
 import android.app.WallpaperManager
 import android.content.BroadcastReceiver
@@ -65,6 +67,37 @@ fun rememberAccent(): State<Color> {
             val listener = WallpaperManager.OnColorsChangedListener { _, _ ->
                 state.value = pickAccent(ctx)
             }
+            wm.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+            onDispose { wm.removeOnColorsChangedListener(listener) }
+        }
+    }
+    return state
+}
+
+/**
+ * True when the wallpaper is light enough that dark status-bar icons read better on it, false when it is dark,
+ * and null when Android can't say (before 8.1, or no wallpaper colours yet).
+ */
+fun wallpaperIsLight(ctx: Context): Boolean? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
+    val wc = WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) ?: return null
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        (wc.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
+    } else {
+        ColorUtils.calculateLuminance(wc.primaryColor.toArgb()) > 0.5
+    }
+}
+
+@Composable
+fun rememberWallpaperIsLight(): State<Boolean?> {
+    val ctx = LocalContext.current
+    val state = remember { mutableStateOf(wallpaperIsLight(ctx)) }
+    DisposableEffect(Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+            onDispose { }
+        } else {
+            val wm = WallpaperManager.getInstance(ctx)
+            val listener = WallpaperManager.OnColorsChangedListener { _, _ -> state.value = wallpaperIsLight(ctx) }
             wm.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
             onDispose { wm.removeOnColorsChangedListener(listener) }
         }

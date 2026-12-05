@@ -1,5 +1,10 @@
 package app.minimalshell
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -15,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -122,7 +126,7 @@ fun Modifier.fadeTop(height: Dp): Modifier = this
 /** Icons: click + long-click with a small press-scale and a haptic on long-press. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): Modifier {
+fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, role: Role? = null): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "press")
@@ -133,6 +137,7 @@ fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): 
         .combinedClickable(
             interactionSource = source,
             indication = null,
+            role = role,
             onClick = onClick,
             onLongClick = onLongClick?.let { long ->
                 {
@@ -146,7 +151,7 @@ fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): 
 /** Text rows: instead of scaling, the row slides 6dp toward the spine while the finger is down. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Modifier.pressableRow(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): Modifier {
+fun Modifier.pressableRow(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, role: Role? = null): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, label = "shift")
@@ -156,6 +161,7 @@ fun Modifier.pressableRow(onClick: () -> Unit, onLongClick: (() -> Unit)? = null
         .combinedClickable(
             interactionSource = source,
             indication = null,
+            role = role,
             onClick = onClick,
             onLongClick = onLongClick?.let { long ->
                 {
@@ -209,8 +215,16 @@ fun AppMenu(app: AppEntry, state: ShellViewModel, expanded: Boolean, onDismiss: 
 
 @Composable
 private fun MenuItem(label: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label, style = TextStyle(color = Sand, fontSize = 16.sp)) },
-        onClick = onClick,
-    )
+    // Shell's own press effect (a small slide), not the system's grey ripple; 48dp tall for easy tapping
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .widthIn(min = 168.dp)
+            .heightIn(min = 48.dp)
+            .pressableRow(onClick = onClick, role = Role.Button)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(label, style = TextStyle(color = Sand, fontSize = 16.sp))
+    }
 }

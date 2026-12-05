@@ -1,8 +1,12 @@
 package app.minimalshell
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,8 +46,9 @@ import android.os.Build
 import androidx.compose.ui.text.font.FontWeight
 
 private val Presets = listOf(
-    0xFFFFB48A, 0xFFFF9E6B, 0xFF8AB4F8, 0xFF7BD88F, 0xFFE58AC0, 0xFFC9A7FF, 0xFFFFD166,
-).map { it.toInt() }
+    "Peach" to 0xFFFFB48A, "Orange" to 0xFFFF9E6B, "Blue" to 0xFF8AB4F8, "Green" to 0xFF7BD88F,
+    "Pink" to 0xFFE58AC0, "Lavender" to 0xFFC9A7FF, "Yellow" to 0xFFFFD166,
+).map { (name, argb) -> name to argb.toInt() }
 
 /** Same language as the drawer: wallpaper stays visible on top, text sits on a bottom fade, hairlines divide. */
 @Composable
@@ -84,7 +89,7 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
 
             if (!isDefault) {
                 Row(
-                    Modifier.fillMaxWidth().clickable { requestDefaultHome(ctx) }.padding(vertical = 14.dp),
+                    Modifier.fillMaxWidth().pressableRow(onClick = { requestDefaultHome(ctx) }).padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -100,34 +105,7 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
             Spacer(Modifier.height(18.dp))
             Text("accent", style = ink(18.sp))
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val mood = state.accentOverride == ACCENT_MOOD
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .background(ShellMood.palette.accent, ScallopShape())
-                        .border(if (mood) 2.dp else 0.dp, if (mood) Sand else Color.Transparent, ScallopShape())
-                        .clickable { state.setAccent(ACCENT_MOOD) }
-                )
-                val auto = state.accentOverride == 0
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .border(1.5.dp, if (auto) Sand else Dim, RoundedCornerShape(5.dp))
-                        .clickable { state.setAccent(0) },
-                    contentAlignment = Alignment.Center,
-                ) { Text("A", style = ink(13.sp, if (auto) Sand else Dim, mono = true)) }
-                Presets.forEach { argb ->
-                    val selected = state.accentOverride == argb
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .background(Color(argb), RoundedCornerShape(5.dp))
-                            .border(if (selected) 2.dp else 0.dp, if (selected) Sand else Color.Transparent, RoundedCornerShape(5.dp))
-                            .clickable { state.setAccent(argb) }
-                    )
-                }
-            }
+            AccentSwatches(state)
             Spacer(Modifier.height(6.dp))
             Text("the shell follows the mood; A follows your wallpaper", style = ink(11.sp, Dim, mono = true))
 
@@ -140,7 +118,7 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
             // tap to switch between the two drawer styles
             Spacer(Modifier.height(22.dp))
             Row(
-                Modifier.fillMaxWidth().clickable { state.updateDrawerPage(!state.drawerPage) },
+                Modifier.fillMaxWidth().pressableRow(onClick = { state.updateDrawerPage(!state.drawerPage) }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -167,7 +145,7 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
             // tap to switch to the next engine; it is the one used for the web search at the end of a query
             Spacer(Modifier.height(22.dp))
             Row(
-                Modifier.fillMaxWidth().clickable { state.cycleSearchEngine() },
+                Modifier.fillMaxWidth().pressableRow(onClick = { state.cycleSearchEngine() }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -184,7 +162,7 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
                 val canLock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                 Spacer(Modifier.height(22.dp))
                 Row(
-                    Modifier.fillMaxWidth().clickable { openAccessibilitySettings(ctx) },
+                    Modifier.fillMaxWidth().pressableRow(onClick = { openAccessibilitySettings(ctx) }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -215,7 +193,7 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
                 Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
                     hiddenApps.forEach { app ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { state.toggleHidden(app.key) }.padding(vertical = 10.dp),
+                            Modifier.fillMaxWidth().pressableRow(onClick = { state.toggleHidden(app.key) }).padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AppIcon(app, 28.dp, label = null)
@@ -255,4 +233,60 @@ private fun SettingToggle(title: String, subtitle: String, checked: Boolean, acc
             ),
         )
     }
+}
+
+/** The three kinds of accent in two rows, so five 48dp targets fit across even the narrowest phone. */
+@Composable
+private fun AccentSwatches(state: ShellViewModel) {
+    val mood = state.accentOverride == ACCENT_MOOD
+    val auto = state.accentOverride == 0
+    Column {
+        Row {
+            Swatch("Shell colour, follows the mood", mood, { state.setAccent(ACCENT_MOOD) }) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .background(ShellMood.palette.accent, ScallopShape())
+                        .border(if (mood) 2.dp else 0.dp, if (mood) Sand else Color.Transparent, ScallopShape())
+                )
+            }
+            Swatch("Wallpaper colour", auto, { state.setAccent(0) }) {
+                Box(
+                    Modifier.size(32.dp).border(1.5.dp, if (auto) Sand else Dim, RoundedCornerShape(5.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Text("A", style = ink(13.sp, if (auto) Sand else Dim, mono = true)) }
+            }
+            Presets.take(3).forEach { (name, argb) -> PresetSwatch(name, argb, state) }
+        }
+        Row { Presets.drop(3).forEach { (name, argb) -> PresetSwatch(name, argb, state) } }
+    }
+}
+
+@Composable
+private fun PresetSwatch(name: String, argb: Int, state: ShellViewModel) {
+    val selected = state.accentOverride == argb
+    Swatch(name, selected, { state.setAccent(argb) }) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .background(Color(argb), RoundedCornerShape(5.dp))
+                .border(if (selected) 2.dp else 0.dp, if (selected) Sand else Color.Transparent, RoundedCornerShape(5.dp))
+        )
+    }
+}
+
+/** A 48dp touch target (the Android minimum) around a smaller swatch, named for TalkBack and drawn with Shell's press effect. */
+@Composable
+private fun Swatch(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .pressable(onClick = onClick, role = Role.RadioButton)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            },
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
 }

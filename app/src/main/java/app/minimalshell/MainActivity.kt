@@ -1,5 +1,8 @@
 package app.minimalshell
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.snapshotFlow
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -62,6 +65,7 @@ fun LauncherRoot(state: ShellViewModel, homeSignal: Int) {
     val apps = state.apps ?: emptyList()
     val wallpaperAccent by rememberAccent()
     val tick by rememberTick()
+    val wallpaperLight by rememberWallpaperIsLight()
 
     // The mood: always the dark night palette, or (if the user asks) drifting with the time of day.
     LaunchedEffect(tick.dayFraction, state.moodFollowsDay) {
@@ -72,18 +76,32 @@ fun LauncherRoot(state: ShellViewModel, homeSignal: Int) {
         0 -> wallpaperAccent
         else -> Color(state.accentOverride)
     }
-    // light moods need dark status and navigation bar icons
+    // Light backgrounds need dark status and navigation bar icons. With Shell's own backdrop that is the mood;
+    // with your wallpaper showing it is the wallpaper (the mood is only the fallback when Android can't tell).
+    val lightIcons = if (state.shellBackdrop) ShellMood.palette.light else (wallpaperLight ?: ShellMood.palette.light)
     val view = LocalView.current
     SideEffect {
         (view.context as? Activity)?.window?.let { w ->
             val c = WindowCompat.getInsetsController(w, view)
-            c.isAppearanceLightStatusBars = ShellMood.palette.light
-            c.isAppearanceLightNavigationBars = ShellMood.palette.light
+            c.isAppearanceLightStatusBars = lightIcons
+            c.isAppearanceLightNavigationBars = lightIcons
         }
     }
 
     val scope = rememberCoroutineScope()
     val drawer = remember { DrawerState(scope) }
+    // a very light tick when the drawer finishes opening or closing (not for an instant close while an app launches)
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(drawer) {
+        var lastEnd = 0
+        snapshotFlow { if (drawer.progress >= 1f) 1 else if (drawer.progress <= 0f) 0 else -1 }
+            .collect { end ->
+                if (end != -1 && end != lastEnd) {
+                    lastEnd = end
+                    if (!(end == 0 && drawer.jumpedClosed)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
 

@@ -38,6 +38,10 @@ class DrawerState(private val scope: CoroutineScope) {
     /** Distance in px the panel travels between closed and open; the Drawer reports it once it is measured. */
     var travelPx: Float = 0f
 
+    /** True when the last close was an instant jump (an app is launching); the settle haptic skips those. */
+    var jumpedClosed = false
+        private set
+
     private var job: Job? = null
     private var dragging = false
     private var startedOpen = false
@@ -48,6 +52,7 @@ class DrawerState(private val scope: CoroutineScope) {
 
     /** Closes with no animation. Used when an app is launching, so nothing animates underneath the launch. */
     fun snapClosed() {
+        jumpedClosed = progress > 0f
         job?.cancel()
         dragging = false
         wantsOpen = false
@@ -60,6 +65,7 @@ class DrawerState(private val scope: CoroutineScope) {
      */
     fun dragBy(dyPx: Float): Float {
         if (travelPx <= 0f) return 0f
+        jumpedClosed = false
         job?.cancel()
         if (!dragging) {
             dragging = true
@@ -87,6 +93,7 @@ class DrawerState(private val scope: CoroutineScope) {
 
     private fun animateTo(target: Float, velocity: Float) {
         wantsOpen = target == 1f
+        jumpedClosed = false
         job?.cancel()
         job = scope.launch {
             animate(

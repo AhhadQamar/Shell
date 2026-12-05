@@ -3,7 +3,6 @@ package app.minimalshell
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -442,7 +441,7 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
                 if (query.isNotEmpty()) {
                     Text(
                         "×", style = ink(24.sp, Dim),
-                        modifier = Modifier.clickable { query = "" }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
+                        modifier = Modifier.pressable(onClick = { query = "" }).padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
                     )
                 }
                 }
