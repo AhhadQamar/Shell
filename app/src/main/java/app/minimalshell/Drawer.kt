@@ -1,5 +1,9 @@
 package app.minimalshell
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -209,6 +213,7 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val focusRequester = remember { FocusRequester() }
 
     var query by remember { mutableStateOf("") }
@@ -221,7 +226,7 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
     val firstSetting = model.items.firstOrNull { it is Item.Setting } as? Item.Setting
     val engine = SearchEngines.byId(state.searchEngine)
     val browsing = q.isEmpty()
-    // "one page" style: every visible app at once, in a grid that shrinks to fit. Searching still shows the normal results.
+    // grid style: every visible app as a labelled icon, under letter headers. Searching still shows the normal results.
     val pageMode = state.drawerPage && browsing
     val pageApps = remember(apps, state.hidden) { apps.filter { it.key !in state.hidden } }
     val appCount = model.items.count { it is Item.App }
@@ -290,6 +295,7 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
         if (!showing) {
             query = ""
             listState.scrollToItem(0)
+            gridState.scrollToItem(0)
         }
     }
 
@@ -299,6 +305,13 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
     // dismiss the keyboard as soon as the user starts scrolling
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
+            keyboard?.hide()
+            focus.clearFocus()
+        }
+    }
+
+    LaunchedEffect(gridState.isScrollInProgress) {
+        if (gridState.isScrollInProgress) {
             keyboard?.hide()
             focus.clearFocus()
         }
@@ -347,7 +360,7 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
                 Text(countLabel, style = ink(11.sp, Dim, mono = true, tracking = 1.sp))
             }
             if (pageMode) {
-                AllAppsPage(pageApps, state, { open(it) }, Modifier.weight(1f).fillMaxWidth().padding(end = 12.dp))
+                AppGrid(pageApps, state, accent, drawer, gridState, { open(it) }, Modifier.weight(1f).fillMaxWidth())
             } else {
             Box(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth()) {
@@ -392,7 +405,7 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
                     }
 
                     if (browsing && model.index.isNotEmpty()) {
-                        Scrubber(model.index.keys.toList(), listState, accent) { letter ->
+                        Scrubber(model.index.keys.toList(), { listState.layoutInfo.totalItemsCount }, { listState.firstVisibleItemIndex }, accent) { letter ->
                             model.index[letter]?.let { target -> scope.launch { listState.scrollToItem(target) } }
                         }
                     }
@@ -631,7 +644,7 @@ private fun BangRow(bang: SearchBang, query: String, accent: Color, onOpen: () -
  * jumps section by section and a big letter shows next to your finger. When idle it is almost invisible.
  */
 @Composable
-private fun Scrubber(letters: List<Char>, listState: LazyListState, accent: Color, onJump: (Char) -> Unit) {
+private fun Scrubber(letters: List<Char>, totalItems: () -> Int, firstVisible: () -> Int, accent: Color, onJump: (Char) -> Unit) {
     var height by remember { mutableFloatStateOf(1f) }
     var active by remember { mutableIntStateOf(-1) } // index into letters while a finger is down; 0 = top
     val haptic = LocalHapticFeedback.current
@@ -676,9 +689,9 @@ private fun Scrubber(letters: List<Char>, listState: LazyListState, accent: Colo
                 Sand.copy(alpha = if (touching) 0.30f else 0.12f),
                 Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx(),
             )
-            val total = listState.layoutInfo.totalItemsCount.coerceAtLeast(1)
+            val total = totalItems().coerceAtLeast(1)
             val handle = 36.dp.toPx()
-            val y = listState.firstVisibleItemIndex / total.toFloat() * (size.height - handle)
+            val y = firstVisible() / total.toFloat() * (size.height - handle)
             drawLine(
                 accent.copy(alpha = if (touching) 1f else 0.7f),
                 Offset(x, y), Offset(x, y + handle),
@@ -702,73 +715,90 @@ private fun Scrubber(letters: List<Char>, listState: LazyListState, accent: Colo
     }
 }
 
-// ---------- the "one page" style ----------
+// ---------- the grid style ----------
 
-private val MaxCell = 76.dp
-private val MinCell = 30.dp
-private val CellGap = 6.dp
+/** Columns follow the screen width: as many as fit at this width, between 4 and 6. */
+private val GridColumnMin = 76.dp
 
 /**
- * Every app at once. It picks the biggest square cell at which all of them fit on this page without scrolling, so a
- * handful of apps get big, labelled icons and a hundred and fifty get small ones. Below the smallest size it
- * stops shrinking and scrolls instead, so nothing ever becomes untappable.
+ * Every app as a labelled icon in an even grid, under the same letter headers as the list and scrubbed with the same
+ * line down the edge. Icons stay one readable size and the spacing is equal in both directions. The page scrolls,
+ * because a hundred icons you can actually read never fit on one screen.
  */
 @Composable
-private fun AllAppsPage(
+private fun AppGrid(
     apps: List<AppEntry>,
     state: ShellViewModel,
+    accent: Color,
+    drawer: DrawerState,
+    gridState: LazyGridState,
     onOpen: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier) {
-        val w = maxWidth
-        val h = maxHeight
-        val fit = remember(apps.size, w, h) {
-            var cell = MaxCell
-            var found: Pair<Dp, Int>? = null
-            while (cell >= MinCell && found == null) {
-                val cols = ((w + CellGap) / (cell + CellGap)).toInt().coerceAtLeast(1)
-                val rows = (apps.size + cols - 1) / cols
-                if ((cell + CellGap) * rows - CellGap <= h) found = cell to cols else cell -= 2.dp
-            }
-            found
+    val scope = rememberCoroutineScope()
+    // each letter with its apps, and where that letter's header sits among the grid's items (for the scrubber)
+    val groups = remember(apps) {
+        apps.groupBy { it.letter() }.toSortedMap(compareBy<Char> { if (it == '#') '\u0000' else it }).toList()
+    }
+    val index = remember(groups) {
+        val map = linkedMapOf<Char, Int>()
+        var at = 0
+        groups.forEach { (letter, list) ->
+            map[letter] = at
+            at += 1 + list.size
         }
-        val cell = fit?.first ?: MinCell
-        val cols = fit?.second ?: ((w + CellGap) / (MinCell + CellGap)).toInt().coerceAtLeast(1)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(cols),
-            modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = fit == null, // only scrolls when even the smallest cell can't fit everything
-            horizontalArrangement = Arrangement.spacedBy(CellGap),
-            verticalArrangement = Arrangement.spacedBy(CellGap),
-        ) {
-            items(apps, key = { it.key }) { app -> PageCell(app, cell, state, onOpen) }
+        map
+    }
+    BoxWithConstraints(modifier) {
+        val cols = (maxWidth / GridColumnMin).toInt().coerceIn(4, 6)
+        Row(Modifier.fillMaxSize()) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(cols),
+                state = gridState,
+                contentPadding = PaddingValues(top = 36.dp, bottom = 12.dp, end = 4.dp),
+                modifier = Modifier.weight(1f).fadeTop(36.dp),
+            ) {
+                groups.forEach { (letter, list) ->
+                    item(key = "h$letter", span = { GridItemSpan(maxLineSpan) }) { SectionHeader(letter, accent) }
+                    itemsIndexed(list, key = { _, app -> app.key }) { i, app ->
+                        GridCell(app, state, i / cols, drawer, onOpen)
+                    }
+                }
+            }
+            if (index.isNotEmpty()) {
+                Scrubber(
+                    index.keys.toList(),
+                    { gridState.layoutInfo.totalItemsCount },
+                    { gridState.firstVisibleItemIndex },
+                    accent,
+                ) { letter ->
+                    index[letter]?.let { target -> scope.launch { gridState.scrollToItem(target) } }
+                }
+            }
         }
     }
 }
 
-/** One app on the page. Big cells show the name under the icon; small ones are icon only (long-press for the menu). */
+/** One app: its tile with the name underneath, always. Long-press for the same menu as in the list. */
 @Composable
-private fun PageCell(app: AppEntry, size: Dp, state: ShellViewModel, onOpen: (AppEntry) -> Unit) {
+private fun GridCell(app: AppEntry, state: ShellViewModel, row: Int, drawer: DrawerState, onOpen: (AppEntry) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val labelled = size >= 60.dp
-    Box(Modifier.fillMaxWidth().height(size), contentAlignment = Alignment.Center) {
+    // follow-through, as in the list: lower rows trail the rising page a little, then settle
+    Box(Modifier.graphicsLayer { translationY = (1f - drawer.progress) * minOf(row, 9) * 9.dp.toPx() }) {
         Column(
-            Modifier.size(size).pressable(onClick = { onOpen(app) }, onLongClick = { menu = true }),
+            Modifier
+                .fillMaxWidth()
+                .pressable(onClick = { onOpen(app) }, onLongClick = { menu = true })
+                .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
-            if (size >= 48.dp) {
-                ShellIcon(app, if (labelled) size * 0.68f else size * 0.9f, label = if (labelled) null else app.label)
-            } else {
-                AppIcon(app, size * 0.85f, Modifier.clip(CircleShape))
-            }
-            if (labelled) {
-                Text(
-                    app.label, style = ink(10.sp, Sand.copy(0.85f)),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                )
-            }
+            ShellIcon(app, 52.dp, label = null)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                app.label, style = ink(11.sp, Sand.copy(0.9f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
         }
         AppMenu(app, state, menu) { menu = false }
     }

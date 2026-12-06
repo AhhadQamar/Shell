@@ -123,9 +123,9 @@ fun SettingsSheet(apps: List<AppEntry>, state: ShellViewModel, accent: Color, on
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("drawer style", style = ink(18.sp))
-                    Text("a list you scroll, or every app at once on one page", style = ink(12.sp, Dim))
+                    Text("a list with letter headings, or a grid of icons with names", style = ink(12.sp, Dim))
                 }
-                Text(if (state.drawerPage) "one page \u203A" else "scroll \u203A", style = ink(13.sp, accent, mono = true))
+                Text(if (state.drawerPage) "grid \u203A" else "list \u203A", style = ink(13.sp, accent, mono = true))
             }
             SettingToggle("living motion", "a slow wave of light across the shell now and then; paused in battery saver", state.livingMotion, accent) {
                 state.updateLivingMotion(it)
