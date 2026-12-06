@@ -1,5 +1,8 @@
 package app.minimalshell
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.Row
 import android.os.PowerManager
 import android.content.Context
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -162,16 +165,28 @@ private fun motionAllowed(ctx: Context): Boolean {
  * The hour is always two digits ("09") so the pair keeps the same shape all day.
  */
 @Composable
-fun StackedClock(time: String, accent: Color, modifier: Modifier = Modifier) {
+fun StackedClock(time: String, accent: Color, modifier: Modifier = Modifier, compact: Boolean = false) {
     val hours = time.substringBefore(':').padStart(2, '0')
     val minutes = time.substringAfter(':')
-    val style = ink(120.sp, weight = FontWeight.Light, tracking = (-5).sp).copy(
-        lineHeight = 100.sp,
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-    )
-    Column(modifier) {
-        RollingText(hours, style)
-        RollingText(minutes, style.copy(color = accent))
+    // TalkBack reads the time as one thing ("10:45"), not as two separate numbers
+    val spoken = modifier.clearAndSetSemantics { contentDescription = time }
+    if (compact) {
+        // short screens (a phone on its side): one line, so the clock never crowds the rest of Home
+        val small = ink(64.sp, weight = FontWeight.Light, tracking = (-2).sp)
+        Row(spoken, verticalAlignment = Alignment.CenterVertically) {
+            RollingText(hours, small)
+            Text(":", style = small.copy(color = accent))
+            RollingText(minutes, small.copy(color = accent))
+        }
+    } else {
+        val style = ink(120.sp, weight = FontWeight.Light, tracking = (-5).sp).copy(
+            lineHeight = 100.sp,
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        )
+        Column(spoken) {
+            RollingText(hours, style)
+            RollingText(minutes, style.copy(color = accent))
+        }
     }
 }
 

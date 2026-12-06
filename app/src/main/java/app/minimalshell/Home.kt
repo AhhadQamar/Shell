@@ -1,5 +1,6 @@
 package app.minimalshell
 
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.hypot
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
@@ -91,6 +92,7 @@ fun Home(
     val entrance = remember { Entrance(scope) }
     var isDefault by remember { mutableStateOf(isDefaultHome(ctx)) }
     val alive = rememberAliveMotion(state.livingMotion)
+    val compact = LocalConfiguration.current.screenHeightDp < 480 // a phone on its side
     val leftAt = remember { longArrayOf(0L) } // when Home last went off screen; 0 = first start
     LifecycleResumeEffect(alive) {
         isDefault = isDefaultHome(ctx) // re-check on return from the system dialog
@@ -192,6 +194,7 @@ fun Home(
             StackedClock(
                 tick.time, accent,
                 Modifier.padding(top = 18.dp).entrance(entrance, 100).pressable(onClick = { openClock(ctx, apps) }),
+                compact = compact,
             )
             Text(
                 tick.dayName, style = ink(17.sp),

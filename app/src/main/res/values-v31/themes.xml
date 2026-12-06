@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ always shows a splash when the app starts from scratch. Make it a flat patch of the shell's
+         night colour with no icon, so a cold start fades in instead of flashing the default app-icon splash. -->
+    <style name="Theme.Shell" parent="android:Theme.Material.Wallpaper.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">#0C1424</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

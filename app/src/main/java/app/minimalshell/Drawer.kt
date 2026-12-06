@@ -740,9 +740,12 @@ private fun AppGrid(
     val groups = remember(apps) {
         apps.groupBy { it.letter() }.toSortedMap(compareBy<Char> { if (it == '#') '\u0000' else it }).toList()
     }
-    val index = remember(groups) {
+    val frequent = remember(apps, state.counts, state.showFrequent) {
+        if (state.showFrequent) frequentApps(apps, state) else emptyList()
+    }
+    val index = remember(groups, frequent) {
         val map = linkedMapOf<Char, Int>()
-        var at = 0
+        var at = if (frequent.isEmpty()) 0 else 1 + frequent.size // the "often" header and its apps come first
         groups.forEach { (letter, list) ->
             map[letter] = at
             at += 1 + list.size
@@ -758,6 +761,12 @@ private fun AppGrid(
                 contentPadding = PaddingValues(top = 36.dp, bottom = 12.dp, end = 4.dp),
                 modifier = Modifier.weight(1f).fadeTop(36.dp),
             ) {
+                if (frequent.isNotEmpty()) {
+                    item(key = "often", span = { GridItemSpan(maxLineSpan) }) { OftenHeader() }
+                    itemsIndexed(frequent, key = { _, app -> "often:${app.key}" }) { i, app ->
+                        GridCell(app, state, i / cols, drawer, onOpen)
+                    }
+                }
                 groups.forEach { (letter, list) ->
                     item(key = "h$letter", span = { GridItemSpan(maxLineSpan) }) { SectionHeader(letter, accent) }
                     itemsIndexed(list, key = { _, app -> app.key }) { i, app ->
@@ -776,6 +785,15 @@ private fun AppGrid(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OftenHeader() {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("OFTEN", style = ink(11.sp, Dim, mono = true, tracking = 2.sp))
+        Spacer(Modifier.width(10.dp))
+        Hairline(Modifier.weight(1f))
     }
 }
 
