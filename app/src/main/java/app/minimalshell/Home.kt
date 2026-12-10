@@ -2,6 +2,11 @@ package app.minimalshell
 
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.hypot
+import kotlin.math.cos
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
@@ -93,6 +98,12 @@ fun Home(
     var isDefault by remember { mutableStateOf(isDefaultHome(ctx)) }
     val alive = rememberAliveMotion(state.livingMotion)
     val compact = LocalConfiguration.current.screenHeightDp < 480 // a phone on its side
+    // the room left of the first pinned app, so the search pill never runs under it (same geometry as ShellDock)
+    val screenW = LocalConfiguration.current.screenWidthDp.dp
+    val bottomInset = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
+    val dockRadius = GROWTH_STEP * 3
+    val firstPinLeft = screenW - dockRadius * cos(dockStartAngle(bottomInset, dockRadius)).toFloat() - SHELL_TILE / 2
+    val pillWidth = (firstPinLeft - 24.dp - 10.dp).coerceIn(40.dp, 156.dp)
     val leftAt = remember { longArrayOf(0L) } // when Home last went off screen; 0 = first start
     LifecycleResumeEffect(alive) {
         isDefault = isDefaultHome(ctx) // re-check on return from the system dialog
@@ -200,6 +211,10 @@ fun Home(
                 tick.dayName, style = ink(17.sp),
                 modifier = Modifier.padding(top = 8.dp, start = 4.dp).entrance(entrance, 180),
             )
+            DayLine(
+                tick.dayFraction, accent,
+                Modifier.padding(top = 12.dp, start = 4.dp).entrance(entrance, 200),
+            )
             tick.alarm?.let {
                 Text(
                     it.uppercase(), style = ink(11.sp, accent, mono = true, tracking = 1.sp),
@@ -234,23 +249,13 @@ fun Home(
 
             Spacer(Modifier.weight(1f))
 
-            // handle: tap it (or swipe up anywhere) to open the drawer. Kept short, so it stays clear of the first pinned app.
-            Row(
-                Modifier
-                    .height(44.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = "Open apps",
-                    ) { drawer.open() }
-                    .entrance(entrance, 320),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(10.dp).background(accent, ScallopShape()))
-                Spacer(Modifier.width(10.dp))
-                Text("APPS", style = ink(11.sp, Dim, mono = true, tracking = 2.sp))
-            }
+            // the search pill: tap it (or swipe up anywhere) to open the drawer; tapping it also brings the keyboard up.
+            // It is as wide as the space left of the first pinned app allows, so the two never overlap.
+            SearchPill(
+                pillWidth, accent,
+                onClick = { drawer.open(focusSearch = true) },
+                modifier = Modifier.entrance(entrance, 320),
+            )
         }
     }
 }
@@ -285,5 +290,62 @@ private fun MenuRow(label: String, accent: Color, onClick: () -> Unit) {
         Text("›", style = ink(18.sp, accent, mono = true))
         Spacer(Modifier.width(12.dp))
         Text(label, style = ink(21.sp))
+    }
+}
+
+
+/** Today as a thin line, with a dot where you are between 00:00 and 24:00. Drawn once a minute, no animation. */
+@Composable
+private fun DayLine(fraction: Float, accent: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.width(180.dp).height(12.dp)) {
+        val y = size.height / 2f
+        val x = size.width * fraction.coerceIn(0f, 1f)
+        drawLine(Sand.copy(alpha = 0.18f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+        drawLine(accent, Offset(0f, y), Offset(x, y), strokeWidth = 1.5.dp.toPx())
+        drawCircle(accent, radius = 3.5.dp.toPx(), center = Offset(x, y))
+    }
+}
+
+/**
+ * The way into search from Home: the same › prompt the drawer's search line starts with, so the two read as one
+ * thing. The label gives way to a prompt with a cursor when there is little room.
+ */
+@Composable
+private fun SearchPill(width: Dp, accent: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    val label = when {
+        width >= 150.dp -> "type to search"
+        width >= 84.dp -> "search"
+        else -> null
+    }
+    Box(modifier.height(44.dp), contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier
+                .width(width)
+                .height(40.dp)
+                .clip(shape)
+                .background(Sand.copy(alpha = 0.07f))
+                .border(1.dp, Hair, shape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = "Search apps",
+                    onClick = onClick,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (label == null) Arrangement.Center else Arrangement.Start,
+        ) {
+            if (label != null) Spacer(Modifier.width(14.dp))
+            Text("\u203A", style = ink(16.sp, accent, mono = true))
+            if (label != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = ink(11.sp, Dim, mono = true), maxLines = 1)
+            } else {
+                // no room for a word: the prompt and a cursor still say "type here"
+                Spacer(Modifier.width(4.dp))
+                Box(Modifier.width(1.5.dp).height(16.dp).background(accent.copy(alpha = 0.8f)))
+            }
+        }
     }
 }

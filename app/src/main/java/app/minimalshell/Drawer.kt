@@ -136,14 +136,14 @@ private fun matchRank(a: AppEntry, s: String): Int = when {
  * Searching: the results, best first. The list is drawn bottom-up while searching (see reverseLayout in the Drawer),
  * so item 0, the best match, sits right above the search line, under the thumb.
  */
-private fun buildModel(apps: List<AppEntry>, q: String, s: ShellViewModel): Model {
+private fun buildModel(apps: List<AppEntry>, q: String, s: ShellViewModel, frequentInList: Boolean = true): Model {
     val items = mutableListOf<Item>()
     val index = linkedMapOf<Char, Int>()
     val first: AppEntry?
 
     if (q.isEmpty()) {
         val visible = apps.filter { it.key !in s.hidden }
-        if (s.showFrequent) {
+        if (s.showFrequent && frequentInList) {
             val f = frequentApps(visible, s)
             if (f.isNotEmpty()) items += Item.Frequent(f)
         }
@@ -218,8 +218,14 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
 
     var query by remember { mutableStateOf("") }
     val q = query.trim()
-    val model = remember(apps, q, state.hidden, state.counts, state.showFrequent, state.hideHiddenInSearch) {
-        buildModel(apps, q, state)
+    // On a tall screen the most-used apps sit in a fixed row just above the search line, within thumb reach, instead
+    // of at the top of the list. On a short screen (landscape) there isn't room for that, so they stay in the list.
+    val dockFrequent = state.showFrequent && LocalConfiguration.current.screenHeightDp >= 560
+    val model = remember(apps, q, state.hidden, state.counts, state.showFrequent, state.hideHiddenInSearch, dockFrequent) {
+        buildModel(apps, q, state, frequentInList = !dockFrequent)
+    }
+    val frequent = remember(apps, state.hidden, state.counts, dockFrequent) {
+        if (dockFrequent) frequentApps(apps.filter { it.key !in state.hidden }, state) else emptyList()
     }
     val calcResult = (model.items.firstOrNull() as? Item.Calc)?.result
     val bangItem = model.items.firstOrNull { it is Item.BangSearch } as? Item.BangSearch
@@ -277,9 +283,9 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
 
     LaunchedEffect(drawer.wantsOpen) {
         if (drawer.wantsOpen) {
-            // optional "type to search": wait until the drawer has finished sliding in, so the keyboard's own
-            // animation doesn't compete with it
-            if (state.autoKeyboard) {
+            // "type to search" (a setting, or because the drawer was opened from the search pill on Home): wait until
+            // the drawer has finished sliding in, so the keyboard's own animation doesn't compete with it
+            if (state.autoKeyboard || drawer.searchRequested) {
                 snapshotFlow { drawer.progress }.first { it >= 1f }
                 runCatching { focusRequester.requestFocus() }
                 keyboard?.show()
@@ -411,6 +417,11 @@ fun Drawer(apps: List<AppEntry>, state: ShellViewModel, accent: Color, drawer: D
                     }
                 }
             }
+            }
+
+            // the most-used apps, right above the search line where the thumb is
+            if (browsing && !pageMode && frequent.isNotEmpty()) {
+                FrequentRow(frequent, state) { open(it) }
             }
 
             // the query: a bare line at the bottom, within thumb reach

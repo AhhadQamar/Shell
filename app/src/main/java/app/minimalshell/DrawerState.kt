@@ -46,7 +46,14 @@ class DrawerState(private val scope: CoroutineScope) {
     private var dragging = false
     private var startedOpen = false
 
-    fun open() = animateTo(1f, 0f)
+    /** True when the drawer was opened from the search pill on Home, so the keyboard should come up with it. */
+    var searchRequested by mutableStateOf(false)
+        private set
+
+    fun open(focusSearch: Boolean = false) {
+        searchRequested = focusSearch
+        animateTo(1f, 0f)
+    }
 
     fun close() = animateTo(0f, 0f)
 
@@ -56,6 +63,7 @@ class DrawerState(private val scope: CoroutineScope) {
         job?.cancel()
         dragging = false
         wantsOpen = false
+        searchRequested = false
         progress = 0f
     }
 
@@ -93,6 +101,7 @@ class DrawerState(private val scope: CoroutineScope) {
 
     private fun animateTo(target: Float, velocity: Float) {
         wantsOpen = target == 1f
+        if (target == 0f) searchRequested = false
         jumpedClosed = false
         job?.cancel()
         job = scope.launch {

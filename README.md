@@ -30,7 +30,7 @@ After installation:
 
 ## Using Shell
 
-- **Swipe up** or tap **APPS** to open the drawer.
+- **Swipe up** to open the drawer, or tap the **search pill** at the bottom left to open it with the keyboard ready.
 - **Swipe down** from the home screen to open the notification shade.
 - **Tap an app** to launch it.
 - **Long-press an app** to pin it or open its app actions.

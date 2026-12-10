@@ -209,6 +209,10 @@ fun ShellBackdrop(solid: Boolean, modifier: Modifier = Modifier) {
 /** Outer size of a pinned app's scalloped tile. The icon inside is about 60% of it. */
 val SHELL_TILE = 52.dp
 
+/** Angle (radians) of the first pinned app on the dock arc: high enough to stay clear of the navigation bar. */
+fun dockStartAngle(bottomInset: Dp, radius: Dp): Double =
+    asin(((bottomInset + 42.dp) / radius).coerceIn(0f, 0.9f).toDouble())
+
 /**
  * Lays the pinned apps out along the third growth line, fanning up from the bottom-right corner of the screen:
  * the bottom-left of the arc first, then curving up towards the right edge, which is where a right thumb sweeps.
@@ -232,7 +236,7 @@ fun ShellDock(
         val reachPx = with(density) { hypot(w.toPx(), h.toPx()) } // how far the wave travels in all
         val arcPx = with(density) { radius.toPx() }
         // start high enough to stay clear of the navigation bar; neighbours sit one tile plus a little apart
-        val start = asin(((bottomInset + 42.dp) / radius).coerceIn(0f, 0.9f).toDouble())
+        val start = dockStartAngle(bottomInset, radius)
        val step = 2.0 * asin(((SHELL_TILE + 8.dp) / (radius * 2f)).toDouble())
         fun cx(i: Int): Dp = w - radius * cos(start + step * i).toFloat()
         fun cy(i: Int): Dp = h - radius * sin(start + step * i).toFloat()
